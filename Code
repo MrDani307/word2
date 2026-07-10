@@ -19,6 +19,34 @@ local LavaDeleted = false
 local MacaronMonsterDeleted = false
 local TwompsDeleted = false
 
+-- GUI для отображения статуса цунами (Stage 13)
+local CoreGui = game:GetService("CoreGui")
+local StatusGui = Instance.new("ScreenGui")
+StatusGui.Name = "TsunamiStatusGui"
+StatusGui.ResetOnSpawn = false
+StatusGui.Parent = CoreGui
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(0, 300, 0, 40)
+StatusLabel.Position = UDim2.new(0.5, -150, 0, 10)
+StatusLabel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+StatusLabel.BackgroundTransparency = 0.3
+StatusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+StatusLabel.TextSize = 16
+StatusLabel.Font = Enum.Font.SourceSansBold
+StatusLabel.Text = "Tsunami Status: Inactive"
+StatusLabel.Visible = false
+StatusLabel.Parent = StatusGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 8)
+Corner.Parent = StatusLabel
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(0, 170, 255)
+Stroke.Thickness = 1.5
+Stroke.Parent = StatusLabel
+
 FarmGroupBox:AddDropdown("SelectedStageWorld2Drop", {
     Values = {"Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6", "Stage 7", "Stage 8", "Stage 9", "Stage 10", "Stage 11", "Stage 12", "Stage 13"},
     Default = "Stage 1",
@@ -46,7 +74,21 @@ FarmGroupBox:AddToggle("AutofarmWorld2Toggle", {
     Default = false,
     Callback = function(Value)
         AutofarmWorld2 = Value
+        if not Value then
+            StatusLabel.Visible = false
+        end
     end
+})
+
+FarmGroupBox:AddButton({
+    Text = "TP to Stage 13 Start",
+    Func = function()
+        local character = game:GetService("Players").LocalPlayer.Character
+        if character and character:FindFirstChild("HumanoidRootPart") then
+            character.HumanoidRootPart.CFrame = CFrame.new(Vector3.new(3290.19, 592.57, 3872.97))
+        end
+    end,
+    DoubleClick = false
 })
 
 local Players = game:GetService("Players")
@@ -131,6 +173,7 @@ local function moveTo(targetPosition, customSpeed)
     if humanoid.Health <= 0 then return false end
 
     local speed = (customSpeed or TweenSpeedWorld2 or 150)
+    if speed < 260 then speed = 260 end
     if speed > 999999 then speed = 999999 end
 
     local reached = false
@@ -158,6 +201,8 @@ local function moveTo(targetPosition, customSpeed)
             return
         end
 
+        rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+        
         local direction = (targetPosition - currentPos).Unit
         local moveDistance = math.min(speed * dt, distance)
         rootPart.CFrame = CFrame.new(currentPos + direction * moveDistance)
@@ -764,6 +809,8 @@ task.spawn(function()
                     deleteMacaronMonster()
                     deleteTwomps()
                     deleteStage8Fans()
+                    
+                    -- Общие точки до конца Stage 12 (игнорируем финальную точку 12-й)
                     if not moveTo(Vector3.new(-398.16, 500.11, 188.13)) then stageCompleted = false end
                     if stageCompleted and not moveTo(Vector3.new(-395.72, 500.11, 434.25)) then stageCompleted = false end
                     if stageCompleted and not moveTo(Vector3.new(-350.24, 505.36, 496.19)) then stageCompleted = false end
@@ -881,26 +928,88 @@ task.spawn(function()
                     if stageCompleted and not moveTo(Vector3.new(3215.76, 592.55, 3877.01)) then stageCompleted = false end
                     if stageCompleted and not moveTo(Vector3.new(3268.21, 592.57, 3867.54)) then stageCompleted = false end
 
-                    if stageCompleted and not moveTo(Vector3.new(3289.06, 592.57, 3872.89)) then stageCompleted = false end
+                    -- Новая начальная точка Stage 13 (вместо старой 3289.06 и последней 12-й)
+                    deleteStage2Walls()
+                    deleteStage3Lava()
+                    deleteMacaronMonster()
+                    deleteTwomps()
+                    deleteStage8Fans()
+                    if not moveTo(Vector3.new( 3286.67, 592.57, 3872.85)) then stageCompleted = false end
 
                     if stageCompleted then
                         local npcPiege = workspace:FindFirstChild("NPC & Piege")
                         local tsunami = npcPiege and npcPiege:FindFirstChild("Tsunami1")
                         if tsunami then
-                            while AutofarmWorld2 and (tsunami:GetPivot().Position - rootPart.Position).Magnitude < 70 do
+                            StatusLabel.Visible = true
+
+                            local movingPart = tsunami:FindFirstChild("Wave") or tsunami:FindFirstChild("Part") or tsunami:FindFirstChild("Hitbox")
+                            if not movingPart then
+                                for _, v in pairs(tsunami:GetChildren()) do
+                                    if v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" then
+                                        movingPart = v
+                                        break
+                                    end
+                                end
+                            end
+
+                            local targetPart = movingPart or tsunami
+
+                            while AutofarmWorld2 and tsunami.Parent do
+                                local currentDistance = (targetPart.Position - rootPart.Position).Magnitude
+                                StatusLabel.Text = string.format("Tsunami approaching... Dist: %.1f/90 studs", currentDistance)
+                                StatusLabel.TextColor3 = Color3.fromRGB(255, 200, 85)
+                                Stroke.Color = Color3.fromRGB(255, 200, 85)
+
+                                if currentDistance <= 90 then
+                                    break
+                                end
+                                task.wait(0.05)
+                            end
+
+                            while AutofarmWorld2 and tsunami.Parent do
+                                local currentDistance = (targetPart.Position - rootPart.Position).Magnitude
+                                StatusLabel.Text = string.format("Tsunami inside zone! Leaving: %.1f/90 studs", currentDistance)
+                                StatusLabel.TextColor3 = Color3.fromRGB(255, 85, 85)
+                                Stroke.Color = Color3.fromRGB(255, 85, 85)
+
+                                if currentDistance > 90 then
+                                    break
+                                end
                                 task.wait(0.05)
                             end
                         end
+                        StatusLabel.Text = "Tsunami Left Zone! Moving..."
+                        StatusLabel.TextColor3 = Color3.fromRGB(85, 255, 85)
+                        Stroke.Color = Color3.fromRGB(85, 255, 85)
+                        task.wait(0.5)
+                        StatusLabel.Visible = false
                     end
 
-                    if stageCompleted and not moveTo(Vector3.new(3347.35, 567.66, 3874.85)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(3400, 567.66, 4000)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(3420, 567.66, 4500)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(3400, 567.66, 5000)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(3324.92, 567.66, 5064.37)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(3315.32, 567.66, 5147)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(4633.99, 567.68, 5138.21)) then stageCompleted = false end
-                    if stageCompleted and not moveTo(Vector3.new(4633.9, 569.68, 5163.07)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3361.93, 567.66, 3895.42)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3363.16, 567.66, 3999.50)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3357.63, 586.36, 4039.23)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3354.11, 567.66, 4092.34)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3347.32, 567.66, 4450.77)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3363.42, 585.48, 4492.14)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3338.56, 567.66, 4540.97)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3346.41, 567.66, 4700.41)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3346.42, 585.09, 4736.81)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3347.08, 567.66, 4793.14)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3337.23, 567.66, 5140.07)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3560.08, 567.66, 5139.22)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3600.37, 581.01, 5146.88)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3637.69, 567.66, 5146.88)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3798.15, 567.66, 5136.86)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3843.92, 586.96, 5136.58)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(3879.39, 567.66, 5134.87)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4036.77, 567.66, 5143.29)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4084.25, 590.53, 5139.64)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4125.45, 567.66, 5139.32)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4285.29, 567.66, 5122.43)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4331.44, 580.53, 5128.92)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4382.88, 567.66, 5135.06)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4631.89, 567.68, 5137.38)) then stageCompleted = false end
+                    if stageCompleted and not moveTo(Vector3.new(4633.55, 569.68, 5158.76)) then stageCompleted = false end
                 end
 
                 if stageCompleted and AutofarmWorld2 then
